@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --work: #e94560;
+    --break: #0f9b58;
+    --long-break: #3b82f6;
+    --text: #eaeaea;
+    --text-dim: #888;
+    --ring-bg: #2a2a4a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .container {
+    text-align: center;
+    padding: 40px 30px;
+    max-width: 420px;
+    width: 100%;
+  }
+
+  /* 模式切换标签 */
+  .tabs {
+    display: flex;
+    gap: 6px;
+    background: var(--surface);
+    border-radius: 32px;
+    padding: 4px;
+    margin-bottom: 36px;
+  }
+  .tab {
+    flex: 1;
+    padding: 10px 8px;
+    border-radius: 28px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.25s;
+    white-space: nowrap;
+  }
+  .tab.active {
+    background: var(--work);
+    color: #fff;
+    box-shadow: 0 4px 16px rgba(233, 69, 96, 0.35);
+  }
+  .tab.break-active {
+    background: var(--break);
+    box-shadow: 0 4px 16px rgba(15, 155, 88, 0.35);
+  }
+  .tab.long-active {
+    background: var(--long-break);
+    box-shadow: 0 4px 16px rgba(59, 130, 246, 0.35);
+  }
+
+  /* 计时器圆环 */
+  .timer-wrapper {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    margin: 0 auto 32px;
+  }
+  .timer-ring {
+    transform: rotate(-90deg);
+    width: 280px;
+    height: 280px;
+  }
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 8;
+  }
+  .ring-progress {
+    fill: none;
+    stroke: var(--work);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.3s linear, stroke 0.4s;
+  }
+  .ring-progress.break {
+    stroke: var(--break);
+  }
+  .ring-progress.long-break {
+    stroke: var(--long-break);
+  }
+
+  .timer-display {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+  }
+  .time {
+    font-size: 64px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', 'Microsoft YaHei', monospace;
+    letter-spacing: 2px;
+    line-height: 1;
+  }
+  .state-label {
+    font-size: 14px;
+    color: var(--text-dim);
+    margin-top: 8px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* 按钮 */
+  .btn-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .btn {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+  }
+  .btn:active { transform: scale(0.92); }
+  .btn-play {
+    width: 68px; height: 68px;
+    background: var(--work);
+    color: #fff;
+    font-size: 26px;
+    box-shadow: 0 4px 20px rgba(233, 69, 96, 0.4);
+  }
+  .btn-play:hover { box-shadow: 0 6px 28px rgba(233, 69, 96, 0.55); transform: translateY(-2px); }
+  .btn-play.break { background: var(--break); box-shadow: 0 4px 20px rgba(15, 155, 88, 0.4); }
+  .btn-play.break:hover { box-shadow: 0 6px 28px rgba(15, 155, 88, 0.55); }
+  .btn-play.long-break { background: var(--long-break); box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4); }
+  .btn-play.long-break:hover { box-shadow: 0 6px 28px rgba(59, 130, 246, 0.55); }
+
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--text);
+  }
+  .btn-secondary:hover { background: #1e2a4a; }
+
+  /* 会话计数器 */
+  .sessions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+  }
+  .session-dot {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--ring-bg);
+    transition: all 0.3s;
+  }
+  .session-dot.done {
+    background: var(--work);
+    box-shadow: 0 0 10px rgba(233, 69, 96, 0.5);
+  }
+
+  /* 通知权限提示 */
+  .perm-hint {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 20px;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    opacity: 0.6;
+  }
+  .perm-hint:hover { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 模式切换 -->
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-mode="pomodoro">番茄钟</button>
+    <button class="tab" data-mode="shortBreak">短休息</button>
+    <button class="tab" data-mode="longBreak">长休息</button>
+  </div>
+
+  <!-- 计时器 -->
+  <div class="timer-wrapper">
+    <svg class="timer-ring" viewBox="0 0 280 280">
+      <circle class="ring-bg" cx="140" cy="140" r="130"/>
+      <circle class="ring-progress" id="ring" cx="140" cy="140" r="130"
+        stroke-dasharray="816.81" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-display">
+      <div class="time" id="timer">25:00</div>
+      <div class="state-label" id="stateLabel">准备就绪</div>
+    </div>
+  </div>
+
+  <!-- 按钮 -->
+  <div class="btn-row">
+    <button class="btn btn-secondary" id="btnReset" title="重置">↺</button>
+    <button class="btn btn-play" id="btnPlay" title="开始">▶</button>
+    <button class="btn btn-secondary" id="btnSkip" title="跳过">⏭</button>
+  </div>
+
+  <!-- 会话圆点 -->
+  <div class="sessions" id="sessions">
+    <span class="session-dot"></span>
+    <span class="session-dot"></span>
+    <span class="session-dot"></span>
+    <span class="session-dot"></span>
+  </div>
+
+  <div class="perm-hint" id="permHint" title="用于计时结束时弹出通知">
+    点击这里开启桌面通知 →
+  </div>
+</div>
+
+<script>
+  const CONFIG = {
+    pomodoro: 25 * 60,
+    shortBreak: 5 * 60,
+    longBreak: 15 * 60,
+  };
+
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 130; // ~816.81
+
+  let mode = 'pomodoro';
+  let secondsLeft = CONFIG.pomodoro;
+  let totalSeconds = CONFIG.pomodoro;
+  let timerId = null;
+  let running = false;
+  let completedSessions = 0;
+  let endTimestamp = null;  // 基于时间戳，避免后台计时失真
+
+  // DOM refs
+  const $timer = document.getElementById('timer');
+  const $stateLabel = document.getElementById('stateLabel');
+  const $ring = document.getElementById('ring');
+  const $btnPlay = document.getElementById('btnPlay');
+  const $btnReset = document.getElementById('btnReset');
+  const $btnSkip = document.getElementById('btnSkip');
+  const $tabs = document.getElementById('tabs');
+  const $sessions = document.getElementById('sessions');
+  const $permHint = document.getElementById('permHint');
+
+  function formatTime(s) {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+  }
+
+  function updateDisplay() {
+    $timer.textContent = formatTime(secondsLeft);
+    const progress = secondsLeft / totalSeconds;
+    $ring.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - progress);
+
+    // 更新标题
+    const modeNames = { pomodoro: '番茄钟', shortBreak: '短休息', longBreak: '长休息' };
+    document.title = running
+      ? formatTime(secondsLeft) + ' - ' + modeNames[mode]
+      : modeNames[mode] + ' - 番茄钟';
+  }
+
+  function updateRingColor() {
+    $ring.classList.remove('break', 'long-break');
+    if (mode === 'shortBreak') $ring.classList.add('break');
+    if (mode === 'longBreak') $ring.classList.add('long-break');
+  }
+
+  function updatePlayButton() {
+    $btnPlay.classList.remove('break', 'long-break');
+    if (mode === 'shortBreak') $btnPlay.classList.add('break');
+    if (mode === 'longBreak') $btnPlay.classList.add('long-break');
+    $btnPlay.textContent = running ? '⏸' : '▶';
+  }
+
+  function updateTabs() {
+    const tabs = $tabs.querySelectorAll('.tab');
+    tabs.forEach(t => {
+      t.classList.remove('active', 'break-active', 'long-active');
+      if (t.dataset.mode === mode) {
+        if (mode === 'shortBreak') t.classList.add('break-active');
+        else if (mode === 'longBreak') t.classList.add('long-active');
+        else t.classList.add('active');
+      }
+    });
+  }
+
+  function updateSessions() {
+    const dots = $sessions.querySelectorAll('.session-dot');
+    dots.forEach((dot, i) => {
+      dot.classList.toggle('done', i < completedSessions % 4);
+    });
+  }
+
+  function setStateLabel() {
+    if (running) {
+      $stateLabel.textContent = mode === 'pomodoro' ? '专注中...' : '休息中...';
+    } else {
+      $stateLabel.textContent = '准备就绪';
+    }
+  }
+
+  function refreshUI() {
+    updateDisplay();
+    updateRingColor();
+    updatePlayButton();
+    updateTabs();
+    updateSessions();
+    setStateLabel();
+  }
+
+  function switchMode(newMode) {
+    mode = newMode;
+    totalSeconds = CONFIG[mode];
+    secondsLeft = totalSeconds;
+    stopTimer();
+    refreshUI();
+  }
+
+  function stopTimer() {
+    if (timerId) { clearInterval(timerId); timerId = null; }
+    running = false;
+  }
+
+  function tick() {
+    if (!running) return;
+    const now = Date.now();
+    const remaining = Math.max(0, Math.round((endTimestamp - now) / 1000));
+    secondsLeft = remaining;
+    updateDisplay();
+    if (secondsLeft <= 0) {
+      stopTimer();
+      onTimerEnd();
+    }
+  }
+
+  function startTimer() {
+    if (secondsLeft <= 0) {
+      secondsLeft = totalSeconds;
+    }
+    endTimestamp = Date.now() + secondsLeft * 1000;
+    running = true;
+    timerId = setInterval(tick, 200); // 高频轮询保证显示流畅
+    updatePlayButton();
+    setStateLabel();
+  }
+
+  function pauseTimer() {
+    stopTimer();
+    updatePlayButton();
+    setStateLabel();
+  }
+
+  function playNotificationSound() {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    // 播放三声提示音
+    [0, 0.2, 0.4].forEach((delay, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.value = i === 2 ? 880 : 660;
+      gain.gain.setValueAtTime(0.3, ctx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + delay + 0.3);
+      osc.start(ctx.currentTime + delay);
+      osc.stop(ctx.currentTime + delay + 0.3);
+    });
+  }
+
+  function sendNotification() {
+    if (Notification.permission === 'granted') {
+      const titles = {
+        pomodoro: '番茄钟时间到！',
+        shortBreak: '休息结束，继续加油！',
+        longBreak: '长休息结束，准备好了吗？'
+      };
+      const bodies = {
+        pomodoro: '一个番茄钟已完成，休息一下吧 🍅',
+        shortBreak: '短休息时间结束，开始新的番茄钟吧！',
+        longBreak: '长休息结束，精力充沛，开始新的一轮！'
+      };
+      new Notification(titles[mode], { body: bodies[mode], icon: '🍅' });
+    }
+  }
+
+  function onTimerEnd() {
+    playNotificationSound();
+    sendNotification();
+
+    if (mode === 'pomodoro') {
+      completedSessions++;
+      // 每4个番茄钟后长休息，否则短休息
+      if (completedSessions % 4 === 0) {
+        switchMode('longBreak');
+      } else {
+        switchMode('shortBreak');
+      }
+    } else {
+      // 休息结束后回到番茄钟
+      switchMode('pomodoro');
+    }
+
+    // 自动开始下一阶段
+    startTimer();
+  }
+
+  // 事件绑定
+  $btnPlay.addEventListener('click', () => {
+    if (running) { pauseTimer(); }
+    else { startTimer(); }
+  });
+
+  $btnReset.addEventListener('click', () => {
+    stopTimer();
+    secondsLeft = totalSeconds;
+    refreshUI();
+  });
+
+  $btnSkip.addEventListener('click', () => {
+    stopTimer();
+    secondsLeft = 0;
+    onTimerEnd();
+  });
+
+  $tabs.addEventListener('click', (e) => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    switchMode(tab.dataset.mode);
+  });
+
+  // 键盘快捷键
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (running) { pauseTimer(); }
+      else { startTimer(); }
+    } else if (e.code === 'KeyR') {
+      stopTimer();
+      secondsLeft = totalSeconds;
+      refreshUI();
+    } else if (e.code === 'KeyS') {
+      stopTimer();
+      secondsLeft = 0;
+      onTimerEnd();
+    } else if (e.code === 'Digit1') {
+      switchMode('pomodoro');
+    } else if (e.code === 'Digit2') {
+      switchMode('shortBreak');
+    } else if (e.code === 'Digit3') {
+      switchMode('longBreak');
+    }
+  });
+
+  // 通知权限
+  $permHint.addEventListener('click', () => {
+    if (Notification.permission === 'default') {
+      Notification.requestPermission().then(p => {
+        if (p === 'granted') {
+          $permHint.textContent = '桌面通知已开启 ✓';
+        } else {
+          $permHint.textContent = '通知权限被拒绝，计时结束将仅播放声音';
+        }
+      });
+    }
+  });
+  if (Notification.permission === 'granted') {
+    $permHint.textContent = '桌面通知已开启 ✓';
+  }
+
+  // 初始化
+  refreshUI();
+</script>
+</body>
+</html>
